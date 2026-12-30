@@ -26,6 +26,7 @@ export default async function SpendPage({ params }: { params: Promise<{ token: s
           {spent >= max.budget ? 'Бюджет исчерпан, новые ответы остановлены.' : `Осталось ${usd(max.budget - spent)}.`}
           {report.unpriced > 0 && ` Вызовов без цены: ${report.unpriced}, в сумму они не вошли.`}
         </p>
+        <p className="dim">Размышления: {Math.round(report.thought * 100)}% выхода. Из кэша: {Math.round(report.cached * 100)}% входа.</p>
       </section>
       <section className="panel">
         <h2>Люди</h2>

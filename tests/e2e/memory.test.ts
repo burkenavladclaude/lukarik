@@ -18,6 +18,11 @@ test('состояние пополняется после сохранения,
   await s.save((await s.reply()).end.post!.id, 'десятый');
   const done = await until(async () => { const r = await lastScene(s.id); return r.summary && r; }, 'резюме сцены');
   assert.equal(done.summarized_to, 10);
+  const log = (await (await fetch(process.env.GEMINI_BASE_URL!.replace('/gemini', '/log'))).json()) as { system: string; thinking?: string }[];
+  const level = (start: string) => new Set(log.filter((x) => x.system.startsWith(start)).map((x) => x.thinking));
+  assert.deepEqual([...level('Ты ведёшь память')], ['LOW']);
+  assert.deepEqual([...level('Ты пишешь резюме сцены')], [undefined], 'на LOW резюме додумывает лишнее');
+  assert.deepEqual([...level('Ты пишешь художественный')], [undefined], 'проза размышляет как прежде');
 });
 
 test('закрытая сцена пересказывается, одиннадцать сцен дают арку', async () => {

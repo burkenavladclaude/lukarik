@@ -24,12 +24,13 @@ export function toState(raw: unknown): State {
   return { next: Math.max(Number.isInteger(s.next) ? (s.next as number) : 1, top + 1), items };
 }
 
-/** Вливает 1-3 изменения из ответа модели. Непонятное молча пропускает. */
+/** Вливает ответ модели: до трёх новых записей, закрытия сверх них. Непонятное молча пропускает. */
 export function applyChanges(state: State, raw: unknown): State {
   const list = (raw as { changes?: unknown } | null)?.changes;
   let { next } = state;
   let items = [...state.items];
-  for (const change of (Array.isArray(list) ? list : []).slice(0, 3)) {
+  let added = 0;
+  for (const change of (Array.isArray(list) ? list : []).slice(0, 12)) {
     if (!change || typeof change !== 'object') continue;
     const { kind, text, replaces, close } = change as Record<string, unknown>;
     if (Number.isInteger(close)) {
@@ -37,10 +38,11 @@ export function applyChanges(state: State, raw: unknown): State {
       continue;
     }
     const clean = typeof text === 'string' ? text.trim().slice(0, 400) : '';
-    if (!clean || !isKind(kind)) continue;
+    if (!clean || !isKind(kind) || added >= 3) continue;
     if (Number.isInteger(replaces)) items = items.filter((i) => i.id !== replaces);
     if (items.some((i) => i.kind === kind && i.text.toLowerCase() === clean.toLowerCase())) continue;
     items.push({ id: next++, kind, text: clean });
+    added++;
   }
   const kept = (Object.keys(KINDS) as Kind[]).flatMap((k) => items.filter((i) => i.kind === k).slice(-KEEP));
   return { next, items: kept.sort((a, b) => a.id - b.id) };

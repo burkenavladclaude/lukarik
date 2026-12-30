@@ -5,7 +5,7 @@ import { createServer, type ServerResponse } from 'node:http';
 
 const port = Number(process.env.MOCK_PORT || 3199);
 const delay = Number(process.env.MOCK_DELAY_MS || 40);
-type Seen = { provider: 'gemini' | 'openrouter'; system: string; user: string };
+type Seen = { provider: 'gemini' | 'openrouter'; system: string; user: string; thinking?: string };
 const log: Seen[] = [];
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -47,7 +47,7 @@ createServer(async (req, res) => {
   const body = JSON.parse(raw || '{}');
 
   if (req.url?.startsWith('/gemini/')) {
-    const seen: Seen = { provider: 'gemini', system: body.systemInstruction.parts[0].text, user: body.contents[0].parts[0].text };
+    const seen: Seen = { provider: 'gemini', system: body.systemInstruction.parts[0].text, user: body.contents[0].parts[0].text, thinking: body.generationConfig.thinkingConfig?.thinkingLevel };
     log.push(seen);
     const story = seen.system.startsWith('Ты пишешь художественный');
     if (story && mark(seen.user, 'квота')) return json(429, { error: { code: 429, message: 'Quota exceeded', details: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] } });

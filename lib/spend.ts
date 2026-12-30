@@ -18,7 +18,7 @@ export async function spendReport() {
   const totals = sql`
     count(*)::int as calls, coalesce(sum(tokens_in), 0)::int as tokens_in,
     coalesce(sum(tokens_out), 0)::int as tokens_out, coalesce(sum(cost_usd), 0)::float8 as usd`;
-  const [kinds, models, people, days, failures, unpriced] = await Promise.all([
+  const [kinds, models, people, days, failures, unpriced, shares] = await Promise.all([
     sql<SpendRow[]>`select kind as name, ${totals} from calls where created_at >= ${monthStart()} group by 1 order by usd desc`,
     sql<SpendRow[]>`select coalesce(model, provider, '?') as name, ${totals} from calls where created_at >= ${monthStart()} group by 1 order by usd desc`,
     sql<{ name: string; usd: number; posts: number; turns: number }[]>`
@@ -36,6 +36,11 @@ export async function spendReport() {
         split_part(coalesce(error, '?'), ':', 1) as error
       from calls where not ok order by created_at desc limit 10`,
     sql<{ n: number }[]>`select count(*)::int as n from calls where ok and cost_usd is null and created_at >= ${monthStart()}`,
+    // Старые вызовы без разбивки в доли не входят.
+    sql<{ thought: number; cached: number }[]>`
+      select coalesce(sum(tokens_thought)::float8 / nullif(sum(tokens_out), 0), 0)::float8 as thought,
+        coalesce(sum(tokens_cached)::float8 / nullif(sum(tokens_in), 0), 0)::float8 as cached
+      from calls where tokens_thought is not null and created_at >= ${monthStart()}`,
   ]);
-  return { kinds, models, people, days, failures, unpriced: unpriced[0]?.n ?? 0 };
+  return { kinds, models, people, days, failures, unpriced: unpriced[0]?.n ?? 0, thought: shares[0]?.thought ?? 0, cached: shares[0]?.cached ?? 0 };
 }

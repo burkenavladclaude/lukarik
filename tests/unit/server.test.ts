@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { sse } from '../../lib/models';
+import { geminiUsage, replyThinking, sse } from '../../lib/models';
 import { sign, unsign } from '../../lib/session';
 
 process.env.SESSION_SECRET = 'секрет-для-проверки-подписи';
@@ -12,6 +12,19 @@ test('подпись cookie проверяется', () => {
   assert.equal(unsign(sign(token).replace('a', 'b')), null);
   assert.equal(unsign(token), null);
   assert.equal(unsign(undefined), null);
+});
+
+test('цена Gemini: кэш в десять раз дешевле, размышления по цене выхода', () => {
+  const u = geminiUsage({ promptTokenCount: 5000, cachedContentTokenCount: 3000, candidatesTokenCount: 700, thoughtsTokenCount: 300 });
+  assert.equal(u.tokensOut, 1000);
+  assert.ok(Math.abs(u.cost! - (2000 * 1.5 + 3000 * 0.15 + 1000 * 7.5) / 1e6) < 1e-12);
+});
+
+test('размышления в ответах меняются только понятным значением env', () => {
+  const before = process.env.GEMINI_REPLY_THINKING;
+  const seen = ['', ' low ', 'чуть-чуть'].map((value) => { process.env.GEMINI_REPLY_THINKING = value; return replyThinking(); });
+  if (before === undefined) delete process.env.GEMINI_REPLY_THINKING; else process.env.GEMINI_REPLY_THINKING = before;
+  assert.deepEqual(seen, [undefined, 'LOW', undefined]);
 });
 
 test('SSE собирается, даже если кусок разрезал букву и событие', async () => {

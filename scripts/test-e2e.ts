@@ -24,7 +24,7 @@ const env: NodeJS.ProcessEnv = {
   TEST_BASE_URL: `http://localhost:${APP}`,
   SESSION_SECRET: 'только-для-сквозных-тестов',
   ADMIN_TOKEN: 'admin-token-for-e2e-tests',
-  GEMINI_API_KEY: 'mock', GEMINI_MODEL: 'gemini-flash-latest', GEMINI_BASE_URL: `http://127.0.0.1:${MOCK}/gemini`,
+  GEMINI_API_KEY: 'mock', GEMINI_MODEL: 'gemini-flash-latest', GEMINI_REPLY_THINKING: '', GEMINI_BASE_URL: `http://127.0.0.1:${MOCK}/gemini`,
   GEMINI_PRICE_IN: '', GEMINI_PRICE_OUT: '',
   OPENROUTER_API_KEY: 'mock', OPENROUTER_MODEL: 'mock/second', OPENROUTER_BASE_URL: `http://127.0.0.1:${MOCK}/openrouter`,
   DAILY_POST_LIMIT: '60', DAILY_TURN_LIMIT: '10', DAILY_SUMMARY_LIMIT: '20', MONTHLY_BUDGET_USD: '500',

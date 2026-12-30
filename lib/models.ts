@@ -31,8 +31,28 @@ const price = (name: string, fallback: number): number => {
   return Number.isFinite(value) && value >= 0 ? value : fallback;
 };
 
-type Usage = { model: string | null; tokensIn: number | null; tokensOut: number | null; cost: number | null };
-type Ask = { system: string; user: string; json?: boolean; maxTokens: number; signal: AbortSignal; onText: (delta: string) => void; usage: Usage };
+/** Пусто: модель размышляет как обычно. LOW примерно вдвое удешевляет ответы персонажа. */
+export const replyThinking = (): string | undefined => {
+  const level = process.env.GEMINI_REPLY_THINKING?.trim().toUpperCase();
+  return level && ['LOW', 'MEDIUM', 'HIGH'].includes(level) ? level : undefined;
+};
+
+type Usage = {
+  model: string | null; tokensIn: number | null; tokensOut: number | null; cached: number | null; thought: number | null; cost: number | null;
+};
+const NO_USAGE: Usage = { model: null, tokensIn: null, tokensOut: null, cached: null, thought: null, cost: null };
+
+type GeminiUsage = { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; cachedContentTokenCount?: number };
+
+/** Вход из кэша Gemini стоит десятую часть обычного, размышления идут по цене выхода. */
+export function geminiUsage(u: GeminiUsage): Omit<Usage, 'model'> {
+  const [tokensIn, cached, thought] = [u.promptTokenCount ?? 0, u.cachedContentTokenCount ?? 0, u.thoughtsTokenCount ?? 0];
+  const tokensOut = (u.candidatesTokenCount ?? 0) + thought;
+  const input = (tokensIn - cached + cached * 0.1) * price('GEMINI_PRICE_IN', 1.5);
+  return { tokensIn, tokensOut, cached, thought, cost: (input + tokensOut * price('GEMINI_PRICE_OUT', 7.5)) / 1e6 };
+}
+
+type Ask = { system: string; user: string; json?: boolean; thinking?: string; maxTokens: number; signal: AbortSignal; onText: (delta: string) => void; usage: Usage };
 
 /** Читает SSE и отдаёт содержимое полей data. */
 export async function* sse(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
@@ -75,7 +95,7 @@ type GeminiChunk = {
   modelVersion?: string;
   promptFeedback?: { blockReason?: string };
   candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[];
-  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+  usageMetadata?: GeminiUsage;
   error?: { code?: number; message?: string };
 };
 
@@ -90,7 +110,10 @@ async function gemini(ask: Ask): Promise<void> {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: ask.system }] },
       contents: [{ role: 'user', parts: [{ text: ask.user }] }],
-      generationConfig: { maxOutputTokens: ask.maxTokens, ...(ask.json && { responseMimeType: 'application/json' }) },
+      generationConfig: {
+        maxOutputTokens: ask.maxTokens, ...(ask.json && { responseMimeType: 'application/json' }),
+        ...(ask.thinking && { thinkingConfig: { thinkingLevel: ask.thinking } }),
+      },
     }),
     signal: ask.signal,
   });
@@ -100,12 +123,7 @@ async function gemini(ask: Ask): Promise<void> {
     if (chunk.error) throw byStatus(chunk.error.code ?? 500, chunk.error.message ?? '');
     // За псевдонимом latest стоит конкретная модель, в журнал пишем её.
     ask.usage.model = chunk.modelVersion ?? ask.usage.model;
-    const u = chunk.usageMetadata;
-    if (u) {
-      ask.usage.tokensIn = u.promptTokenCount ?? ask.usage.tokensIn;
-      ask.usage.tokensOut = (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) || ask.usage.tokensOut;
-      ask.usage.cost = ((ask.usage.tokensIn ?? 0) * price('GEMINI_PRICE_IN', 1.5) + (ask.usage.tokensOut ?? 0) * price('GEMINI_PRICE_OUT', 7.5)) / 1e6;
-    }
+    if (chunk.usageMetadata) Object.assign(ask.usage, geminiUsage(chunk.usageMetadata));
     const candidate = chunk.candidates?.[0];
     const stop = chunk.promptFeedback?.blockReason ?? candidate?.finishReason;
     if (stop === 'PROHIBITED_CONTENT') throw new ModelError('forbidden', stop);
@@ -175,6 +193,8 @@ export type Call = {
   system: string;
   user: string;
   json?: boolean;
+  /** Служебная работа с текстом: модель почти не размышляет, выходит впятеро дешевле. Резюме и поворотам нельзя: там LOW додумывал лишнее. */
+  quick?: boolean;
   maxTokens?: number;
   timeoutMs?: number;
   onText?: (delta: string) => void;
@@ -184,7 +204,7 @@ export type Call = {
 
 async function once(call: Call, provider: Provider): Promise<string> {
   const started = Date.now();
-  const usage: Usage = { model: null, tokensIn: null, tokensOut: null, cost: null };
+  const usage: Usage = { ...NO_USAGE };
   let text = '';
   let failure: ModelError | null = null;
   try {
@@ -193,6 +213,7 @@ async function once(call: Call, provider: Provider): Promise<string> {
       system: call.system,
       user: call.user,
       json: call.json,
+      thinking: call.quick ? 'LOW' : call.kind === 'reply' ? replyThinking() : undefined,
       // С запасом: сюда же модель тратит токены на размышления.
       maxTokens: call.maxTokens ?? 8192,
       signal: AbortSignal.timeout(call.timeoutMs ?? 90_000),
@@ -207,9 +228,9 @@ async function once(call: Call, provider: Provider): Promise<string> {
   }
   try {
     await db()`
-      insert into calls (story_id, kind, model, provider, tokens_in, tokens_out, cost_usd, ms, ok, error)
+      insert into calls (story_id, kind, model, provider, tokens_in, tokens_out, tokens_cached, tokens_thought, cost_usd, ms, ok, error)
       values (${call.storyId}, ${call.kind}, ${usage.model ?? modelName(provider)}, ${provider}, ${usage.tokensIn}, ${usage.tokensOut},
-        ${usage.cost}, ${Date.now() - started}, ${!failure}, ${failure ? `${failure.kind}: ${failure.message}` : null})`;
+        ${usage.cached}, ${usage.thought}, ${usage.cost}, ${Date.now() - started}, ${!failure}, ${failure ? `${failure.kind}: ${failure.message}` : null})`;
   } catch (error) {
     console.error('Не удалось записать вызов в calls', error);
   }

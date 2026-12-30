@@ -16,9 +16,15 @@ test('изменения добавляют, уточняют и закрыва�
 });
 
 test('повторы, мусор и всё сверх трёх пропускаются', () => {
-  const s = applyChanges(toState({}), { changes: [{ kind: 'fact', text: 'А' }, { kind: 'fact', text: 'а' }, { kind: 'нет', text: 'в' }, { kind: 'fact', text: 'четвёртое' }] });
-  assert.deepEqual(s.items.map((i) => i.text), ['А']);
+  const s = applyChanges(toState({}), { changes: [{ kind: 'fact', text: 'А' }, { kind: 'fact', text: 'а' }, { kind: 'нет', text: 'в' }, { kind: 'fact', text: 'Б' }, { kind: 'fact', text: 'В' }, { kind: 'fact', text: 'лишнее' }] });
+  assert.deepEqual(s.items.map((i) => i.text), ['А', 'Б', 'В']);
   assert.deepEqual(applyChanges(s, null), s);
+});
+
+test('закрытия не вытесняют новые записи', () => {
+  const before = toState({ items: [{ id: 1, kind: 'thread', text: 'ищет книгу' }, { id: 2, kind: 'fact', text: 'прячет письмо' }] });
+  const { items } = applyChanges(before, { changes: [{ close: 1 }, { close: 2 }, { kind: 'fact', text: 'письмо отдано' }, { kind: 'promise', text: 'отвезёт на катере' }] });
+  assert.deepEqual(items.map((i) => i.text), ['письмо отдано', 'отвезёт на катере']);
 });
 
 test('старые записи уступают место новым, другие виды не страдают', () => {
