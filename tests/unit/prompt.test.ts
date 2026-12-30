@@ -58,3 +58,8 @@ test('некорректные настройки не портят сохран
   const saved = { ...DEFAULT_STYLE, romance: 3, length: 'short' as const };
   assert.deepEqual(toStyle({ romance: 9, length: 'огромная', drama: '2', stops: ['  а ', '', 5] }, saved), { ...saved, stops: ['а'] });
 });
+
+test('модель не додумывает факты об игроке, не ставит звёздочки и меняет зачины', () => {
+  const text = systemPrompt(DEFAULT_STYLE, { player: 'Тая', ai: 'Глеб' });
+  for (const rule of ['Не придумывай факты о персонаже игрока и его близких', 'звёздочек', 'Начинай пост иначе, чем прошлые посты сцены']) assert.ok(text.includes(rule), rule);
+});
