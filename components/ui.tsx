@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useState, type ComponentProps, type Dispatch, type SetStateAction } from 'react';
 
 export function Banner({ text, onClose }: { text: string; onClose: () => void }) {
   if (!text) return null;
@@ -12,20 +12,23 @@ export function Banner({ text, onClose }: { text: string; onClose: () => void })
   );
 }
 
-export function Field({ label, value, onChange, hint, long, max }: {
-  label: string; value: string; onChange: (value: string) => void; hint?: string; long?: boolean; max?: number;
+export function Grow({ value, className = '', ...props }: { value: string } & Omit<ComponentProps<'textarea'>, 'value'>) {
+  return (
+    <span className={`grow ${className}`} data-value={value}>
+      <textarea className="input" rows={1} value={value} {...props} />
+    </span>
+  );
+}
+
+export function Field({ label, value, onChange, hint, long }: {
+  label: string; value: string; onChange: (value: string) => void; hint?: string; long?: boolean;
 }) {
-  const props = {
-    className: 'input',
-    value,
-    placeholder: hint,
-    maxLength: max ?? (long ? 20_000 : 200),
-    onChange: (e: { target: { value: string } }) => onChange(e.target.value),
-  };
   return (
     <label className="field">
       <span>{label}</span>
-      {long ? <textarea rows={3} {...props} /> : <input type="text" {...props} />}
+      {long
+        ? <Grow value={value} placeholder={hint} maxLength={20_000} onChange={(e) => onChange(e.target.value)} />
+        : <input className="input" type="text" value={value} placeholder={hint} maxLength={200} onChange={(e) => onChange(e.target.value)} />}
     </label>
   );
 }

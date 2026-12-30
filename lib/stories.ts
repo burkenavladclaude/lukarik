@@ -1,6 +1,6 @@
 import 'server-only';
 import { db } from './db';
-import { UUID_RE } from './http';
+import { NOT_FOUND, UUID_RE } from './http';
 import {
   CARD_FIELDS, EMPTY_CARD, toStyle,
   type Card, type Owner, type SceneInfo, type Style, type World,
@@ -52,4 +52,25 @@ export async function getStory(token: string, id: string): Promise<Story | null>
 export function listScenes(storyId: string) {
   return db()<SceneInfo[]>`
     select id, title, place from scenes where story_id = ${storyId} order by created_at, id`;
+}
+
+export async function requireStory(token: string, id: string): Promise<Story> {
+  const story = await getStory(token, id);
+  if (!story) throw NOT_FOUND();
+  return story;
+}
+
+export async function saveCards(story: Story, world: World, player: Card, ai: Card): Promise<void> {
+  await db().begin(async (tx) => {
+    await tx`update stories set ${tx(world, 'title', 'world', 'rules')} where id = ${story.id}`;
+    for (const [owner, card] of [['player', player], ['ai', ai]] as const) {
+      await tx`update characters set ${tx(card, CARD_FIELDS)} where story_id = ${story.id} and owner = ${owner}`;
+    }
+  });
+}
+
+export async function saveStyle(story: Story, patch: unknown): Promise<Style> {
+  const style = toStyle(patch, story.style);
+  await db()`update stories set style = ${db().json(style)} where id = ${story.id}`;
+  return style;
 }
