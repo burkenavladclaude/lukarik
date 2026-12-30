@@ -1,0 +1,170 @@
+:root {
+  --bg: #0d0d0f;
+  --surface: #16171a;
+  --surface-2: #1d1f23;
+  --border: #26282d;
+  --text: #ececef;
+  --text-dim: #9a9ca3;
+  --accent: #5b7cff;
+  --accent-dim: #35406b;
+  --danger: #e5544b;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+
+body {
+  font: 16px/1.65 -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1, h2 { margin: 0; font-weight: 600; line-height: 1.3; text-wrap: balance; }
+h1 { font-size: 22px; }
+h2 { font-size: 20px; }
+p { margin: 0; }
+a { color: var(--accent); text-decoration: none; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.dim { color: var(--text-dim); font-size: 14px; line-height: 1.5; }
+
+/* Обычная страница */
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
+}
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; margin-bottom: 16px; }
+.bar h1 { min-width: 0; overflow-wrap: anywhere; }
+.stack { display: grid; gap: 16px; }
+
+/* Кнопки */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.btn:active { background: var(--surface-2); }
+.btn.primary { border-color: var(--accent); background: var(--accent); color: var(--bg); }
+.btn:disabled { color: var(--text-dim); cursor: default; }
+.btn.primary:disabled { border-color: var(--accent-dim); background: var(--accent-dim); color: var(--text-dim); }
+.row { display: flex; gap: 12px; }
+.row > .btn { flex: 1; }
+
+/* Поля */
+.field { display: grid; gap: 6px; }
+.field > span { color: var(--text-dim); font-size: 14px; }
+.input {
+  width: 100%;
+  min-height: 48px;
+  padding: 11px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.input::placeholder { color: var(--text-dim); }
+.input:focus { outline: none; border-color: var(--accent); }
+textarea.input { display: block; resize: none; field-sizing: content; min-height: 98px; max-height: 60dvh; }
+
+.panel { display: grid; gap: 16px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.panel ul { margin: 0; padding-left: 20px; }
+
+/* Переключатель из нескольких вариантов */
+.segments { display: flex; padding: 3px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.segments button {
+  flex: 1;
+  min-height: 42px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text-dim);
+  font-size: 15px;
+  line-height: 1.2;
+}
+.segments button[aria-pressed="true"] { background: var(--accent-dim); color: var(--text); }
+
+/* Полоса ошибок */
+.banner {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 8px 10px 16px;
+  border-bottom: 1px solid var(--danger);
+  background: var(--surface);
+  color: var(--danger);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.banner button { flex: none; width: 44px; height: 44px; border: 0; background: none; color: inherit; font-size: 22px; line-height: 1; }
+
+/* Список ролок */
+.list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+.list li { border-bottom: 1px solid var(--border); }
+.list a { display: block; padding: 14px 0; color: var(--text); }
+.list strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.list .meta { display: flex; justify-content: space-between; gap: 16px; }
+
+/* Сцена */
+.scene { display: flex; flex-direction: column; height: var(--app-height, 100dvh); }
+.scene-top { flex: none; padding-top: env(safe-area-inset-top); border-bottom: 1px solid var(--border); background: var(--bg); }
+.scene-top .inner { max-width: 720px; margin: 0 auto; padding: 4px 8px; display: flex; align-items: center; gap: 4px; }
+.scene-top .names { flex: 1; min-width: 0; }
+.scene-top strong, .scene-top .names span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.35; }
+.scene-top .icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; color: var(--text); }
+.scene-top .icon[aria-expanded="true"] { background: var(--surface-2); }
+.menu { max-width: 720px; margin: 0 auto; padding: 0 16px 12px; display: grid; gap: 12px; max-height: 60dvh; overflow-y: auto; }
+.menu .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.menu .grid .btn { padding: 0 8px; font-weight: 400; }
+.menu .scenes { display: grid; }
+.menu .scenes a { padding: 10px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.menu .scenes a[aria-current] { color: var(--text); }
+
+.feed { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.feed .inner { max-width: 720px; margin: 0 auto; padding: 0 16px 24px; }
+.post { padding: 16px 0; border-bottom: 1px solid var(--border); }
+.post.ai { padding-left: 16px; }
+.post .author { color: var(--text-dim); font-size: 13px; line-height: 1.4; margin-bottom: 6px; }
+.post .text, .draft-text { font-size: 17px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.post .row { margin-top: 12px; }
+.draft-text { max-height: none !important; }
+.empty { padding: 48px 0; display: grid; gap: 16px; justify-items: start; }
+
+.composer {
+  flex: none;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 -8px 24px rgb(0 0 0 / 0.35);
+  padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+}
+.composer .inner { max-width: 720px; margin: 0 auto; padding: 0 16px; display: grid; gap: 8px; }
+.composer .tools { display: flex; gap: 8px; }
+.composer .tools .segments { flex: 1; background: var(--bg); }
+.composer .tools .segments button { min-height: 38px; }
+.composer .tools .btn { min-height: 46px; padding: 0 16px; font-weight: 400; font-size: 15px; background: var(--bg); }
+.composer .write { display: flex; align-items: flex-end; gap: 8px; }
+/* Три строки: 3 × 1.5 × 16px и поля */
+.composer textarea.input { min-height: 48px; max-height: 96px; line-height: 1.5; padding: 11px 16px; overflow-y: auto; }
+.send { flex: none; width: 48px; height: 48px; border: 0; border-radius: 50%; background: var(--accent); color: var(--bg); display: grid; place-items: center; }
+.send:disabled { background: var(--accent-dim); color: var(--text-dim); cursor: default; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .writing { animation: writing 1.6s ease-in-out infinite; }
+  @keyframes writing { 50% { opacity: 0.45; } }
+}
