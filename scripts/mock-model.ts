@@ -12,8 +12,9 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 function answer({ provider, system, user }: Seen): string {
   if (system.includes('"changes"')) return JSON.stringify({ changes: [{ kind: 'fact', text: `Заглушка запомнила факт ${log.length}` }] });
   if (system.includes('"chosen"')) return JSON.stringify({ now: 'Разговор.', options: ['Стук в дверь', 'Гаснет свет', 'Письмо'], chosen: 'гаснет свет' });
+  if (system.includes('"title"')) return JSON.stringify({ title: 'Первая арка', summary: 'Резюме арки от заглушки.' });
   if (system.includes('резюме')) return 'Это резюме от заглушки. Герои встретились и поговорили.';
-  const mode = user.includes('режим «мир»') ? 'мир' : 'персонаж';
+  const mode = user.split('## Задача').at(-1)!.includes('режим «мир»') ? 'мир' : 'персонаж';
   const turn = user.includes('такой поворот') ? ' Свет моргнул и погас.' : '';
   return [
     `Заглушка ${provider}, режим «${mode}», ответ ${log.length}.${turn}`,

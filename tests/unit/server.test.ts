@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { sse } from '../../lib/models';
+import { sign, unsign } from '../../lib/session';
+
+process.env.SESSION_SECRET = 'секрет-для-проверки-подписи';
+const token = 'a'.repeat(32);
+
+test('подпись cookie проверяется', () => {
+  assert.equal(unsign(sign(token)), token);
+  assert.equal(unsign(`${token}.подделка`), null);
+  assert.equal(unsign(sign(token).replace('a', 'b')), null);
+  assert.equal(unsign(token), null);
+  assert.equal(unsign(undefined), null);
+});
+
+test('SSE собирается, даже если кусок разрезал букву и событие', async () => {
+  const bytes = new TextEncoder().encode(': комментарий\n\ndata: {"т":"щ"}\r\n\r\ndata: [DONE]\n\ndata: хвост');
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      for (const byte of bytes) c.enqueue(Uint8Array.of(byte));
+      c.close();
+    },
+  });
+  const seen: string[] = [];
+  for await (const data of sse(body)) seen.push(data);
+  assert.deepEqual(seen, ['{"т":"щ"}', '[DONE]', 'хвост']);
+});
