@@ -3,11 +3,11 @@ import { randomUUID } from 'node:crypto';
 import type { User } from './auth';
 import { db } from './db';
 import { UserError } from './http';
-import { takePost } from './limits';
+import { takePost, takeTurn } from './limits';
 import { callModel, ModelError } from './models';
 import { systemPrompt, userPrompt, type Context } from './prompt';
 import { currentScene, type CurrentScene } from './scenes';
-import { toState } from './state';
+import { parseJson, toState } from './state';
 import type { Story } from './stories';
 import type { Post } from './types';
 
@@ -18,8 +18,8 @@ export type StreamEvent =
   | { type: 'done'; post: Post }
   | { type: 'error'; error: string };
 
-// Дольше любой честной генерации: повтор, второй провайдер и поворот укладываются с запасом.
-const LOCK_SECONDS = 360;
+// Дольше худшего случая: поворот, повтор и второй провайдер подряд.
+const LOCK_SECONDS = 480;
 
 async function loadContext(story: Story, scene: CurrentScene, hint: string): Promise<Context> {
   const sql = db();
@@ -45,8 +45,24 @@ async function loadContext(story: Story, scene: CurrentScene, hint: string): Pro
   };
 }
 
+const TURN_SYSTEM = `Ты придумываешь поворот для ролёвки. Определи, что происходит сейчас, предложи три логичных варианта развития и выбери один, самый естественный для этого мира и персонажей.
+Поворот вырастает из уже сказанного, не отменяет канон, не решает за персонажа игрока и не задевает стоп-темы.
+Ответ только в JSON: {"now": "...", "options": ["...", "...", "..."], "chosen": "выбранный поворот одним-двумя предложениями"}`;
+
+async function inventTurn(story: Story, context: Context): Promise<string> {
+  const { stops, romance, drama } = story.style;
+  const answer = await callModel({
+    storyId: story.id, kind: 'turn', provider: story.style.provider, json: true, timeoutMs: 45_000,
+    system: `${TURN_SYSTEM}\nРомантика ${romance} из 3, драма ${drama} из 3.${stops.length ? ` Стоп-темы: ${stops.join('; ')}.` : ''}`,
+    user: userPrompt({ ...context, hint: '' }),
+  });
+  const chosen = (parseJson(answer) as { chosen?: unknown } | null)?.chosen;
+  if (typeof chosen !== 'string' || !chosen.trim()) throw new ModelError('bad', 'в повороте нет chosen');
+  return chosen.trim().slice(0, 1000);
+}
+
 /** Пишет ответ в черновик. Отвалившийся браузер генерацию не прерывает. */
-export async function generateReply(user: User, story: Story): Promise<Response> {
+export async function generateReply(user: User, story: Story, turn = false): Promise<Response> {
   const sql = db();
   const scene = await currentScene(story.id);
   const genId = randomUUID();
@@ -56,16 +72,17 @@ export async function generateReply(user: User, story: Story): Promise<Response>
   if (!locked) throw new UserError(409, 'Ответ уже пишется, подождите немного');
   const unlock = () => sql`update scenes set gen_id = null, gen_until = null where id = ${scene.id} and gen_id = ${genId}`;
 
-  let refund: () => Promise<void>;
+  const refunds: (() => Promise<void>)[] = [];
   let context: Context;
   let hint: string;
   try {
     const [draft] = await sql<{ hint: string }[]>`select hint from posts where scene_id = ${scene.id} and status = 'draft'`;
     hint = draft?.hint ?? '';
     context = await loadContext(story, scene, hint);
-    refund = await takePost(user.token, story.style.length);
+    refunds.push(await takePost(user.token, story.style.length));
+    if (turn) refunds.push(await takeTurn(user.token, story.id));
   } catch (error) {
-    await unlock();
+    await Promise.allSettled([...refunds.map((refund) => refund()), unlock()]);
     throw error;
   }
 
@@ -85,6 +102,10 @@ export async function generateReply(user: User, story: Story): Promise<Response>
 
   void (async () => {
     try {
+      if (turn) {
+        hint = await inventTurn(story, context);
+        context = { ...context, hint };
+      }
       const names = { player: story.player.name, ai: story.ai.name };
       const text = await callModel({
         storyId: story.id,
@@ -110,7 +131,7 @@ export async function generateReply(user: User, story: Story): Promise<Response>
       emit({ type: 'done', post });
     } catch (error) {
       if (!(error instanceof ModelError)) console.error(error);
-      await Promise.allSettled([refund(), unlock()]);
+      await Promise.allSettled([...refunds.map((refund) => refund()), unlock()]);
       emit({ type: 'error', error: error instanceof ModelError ? error.human : 'Не удалось сохранить ответ. Попробуйте ещё раз.' });
     } finally {
       close();

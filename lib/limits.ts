@@ -36,3 +36,20 @@ export async function takeSummary(token: string): Promise<boolean> {
     returning 1`;
   return rows.length > 0;
 }
+
+export async function takeTurn(token: string, storyId: string): Promise<() => Promise<void>> {
+  return db().begin(async (tx) => {
+    const [row] = await tx<{ day: string }[]>`
+      insert into story_limits as l (story_id, day, turns) values (${storyId}, ${today()}, 1)
+      on conflict (story_id, day) do update set turns = l.turns + 1 where l.turns < ${DAY_TURNS}
+      returning day::text`;
+    if (!row) throw exhausted();
+    await tx`
+      insert into limits as l (user_token, day, turns) values (${token}, ${row.day}, 1)
+      on conflict (user_token, day) do update set turns = l.turns + 1`;
+    return async () => {
+      await db()`update story_limits set turns = greatest(turns - 1, 0) where story_id = ${storyId} and day = ${row.day}`;
+      await db()`update limits set turns = greatest(turns - 1, 0) where user_token = ${token} and day = ${row.day}`;
+    };
+  });
+}

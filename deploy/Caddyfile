@@ -1,0 +1,8 @@
+# Добавьте этот блок в /etc/caddy/Caddyfile и замените домен. Сертификат Caddy выпустит сам.
+# Журнал запросов не включайте: в адресах есть личные токены.
+lukarik.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3100 {
+		flush_interval -1
+	}
+}

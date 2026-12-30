@@ -43,13 +43,15 @@ export function useScene(storyId: string, initial: SceneView) {
   }, [waiting, refresh]);
   useEffect(() => { if (live === null) setWaiting(false); }, [live]);
 
-  const reply = useCallback(async (path = 'reply') => {
+  const reply = useCallback(async (turn = false) => {
     clearTimeout(autosave.current);
     setError('');
     setLive('');
     let response: Response;
     try {
-      response = await fetch(`${api}/${path}`, { method: 'POST' });
+      response = await (turn
+        ? fetch('/api/turn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ storyId }) })
+        : fetch(`${api}/reply`, { method: 'POST' }));
     } catch {
       setLive(null);
       return setError(OFFLINE);
@@ -81,7 +83,7 @@ export function useScene(storyId: string, initial: SceneView) {
     } catch {
       setWaiting(true);
     }
-  }, [api]);
+  }, [api, storyId]);
 
   const post = useCallback(async (text: string): Promise<boolean> => {
     if (pending.current?.text !== text) pending.current = { id: uuid(), text };

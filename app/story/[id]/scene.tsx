@@ -36,6 +36,7 @@ export function Scene({ home, storyId, title, names, mode: savedMode, scenes, in
   const scene = useScene(storyId, initial);
   const [text, setText] = useSaved(`lukarik:post:${storyId}`, '');
   const [mode, setMode] = useState(savedMode);
+  const [switching, setSwitching] = useState(false);
   const [menu, setMenu] = useState(false);
   const feed = useRef<HTMLDivElement>(null);
   const livePost = useRef<HTMLElement>(null);
@@ -44,6 +45,8 @@ export function Scene({ home, storyId, title, names, mode: savedMode, scenes, in
   const draft = scene.posts.find((p) => p.status === 'draft');
   const last = scene.posts.at(-1);
   const writing = scene.live !== null;
+  // Пока режим сохраняется, новый ответ не просим: он ушёл бы со старым.
+  const busy = scene.busy || switching;
 
   // При входе показываем конец сцены, при новом ответе его начало: дальше человек читает сам.
   useEffect(() => { feed.current?.scrollTo(0, past ? 0 : feed.current.scrollHeight); }, [past]);
@@ -51,17 +54,20 @@ export function Scene({ home, storyId, title, names, mode: savedMode, scenes, in
 
   async function changeMode(next: Mode) {
     setMode(next);
+    setSwitching(true);
     try {
       await send(`/api/story/${storyId}/settings`, 'PUT', { mode: next });
     } catch (e) {
       setMode(mode);
       scene.setError(errorText(e));
+    } finally {
+      setSwitching(false);
     }
   }
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
-    if (scene.busy || draft || !text.trim()) return;
+    if (busy || draft || !text.trim()) return;
     if (await scene.post(text.trim())) setText('');
   }
 
@@ -92,8 +98,8 @@ export function Scene({ home, storyId, title, names, mode: savedMode, scenes, in
                 <p className="author">{names.ai} · черновик</p>
                 <Grow className="draft-text" aria-label="Черновик ответа" value={post.text} onChange={(e) => scene.editDraft(post.id, e.target.value)} />
                 <div className="row">
-                  <button type="button" className="btn" disabled={scene.busy} onClick={() => void scene.reply()}>Переписать</button>
-                  <button type="button" className="btn primary" disabled={scene.busy} onClick={() => void scene.saveDraft(post.id, post.text)}>Сохранить</button>
+                  <button type="button" className="btn" disabled={busy} onClick={() => void scene.reply()}>Переписать</button>
+                  <button type="button" className="btn primary" disabled={busy} onClick={() => void scene.saveDraft(post.id, post.text)}>Сохранить</button>
                 </div>
               </article>
             )) : (
@@ -112,7 +118,7 @@ export function Scene({ home, storyId, title, names, mode: savedMode, scenes, in
           {!past && !writing && !draft && last?.author !== 'ai' && (
             <div className="empty">
               {!last && <p className="dim">Напишите первый пост или дайте начать персонажу ИИ.</p>}
-              <button type="button" className="btn" disabled={scene.busy} onClick={() => void scene.reply()}>
+              <button type="button" className="btn" disabled={busy} onClick={() => void scene.reply()}>
                 {last ? 'Получить ответ' : 'Пусть начнёт ИИ'}
               </button>
             </div>
@@ -125,7 +131,8 @@ export function Scene({ home, storyId, title, names, mode: savedMode, scenes, in
         <form className="composer" onSubmit={submit}>
           <div className="inner">
             <div className="tools">
-              <Segments label="Кто отвечает" value={mode} options={MODES} disabled={scene.busy} onChange={(m) => void changeMode(m)} />
+              <Segments label="Кто отвечает" value={mode} options={MODES} disabled={busy} onChange={(m) => void changeMode(m)} />
+              <button type="button" className="btn" disabled={busy} onClick={() => void scene.reply(true)}>Поворот</button>
             </div>
             <div className="write">
               <Grow
@@ -136,7 +143,7 @@ export function Scene({ home, storyId, title, names, mode: savedMode, scenes, in
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void submit(); }}
               />
-              <button type="submit" className="send" aria-label="Отправить" disabled={scene.busy || !!draft || !text.trim()}>
+              <button type="submit" className="send" aria-label="Отправить" disabled={busy || !!draft || !text.trim()}>
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" /></svg>
               </button>
             </div>
@@ -173,6 +180,7 @@ function Menu({ storyId, scenes, current, onError, onClose }: {
       <nav className="grid" aria-label="Ролка">
         <Link className="btn" href={`/story/${storyId}/cards`}>Карточки</Link>
         <Link className="btn" href={`/story/${storyId}/settings`}>Настройки</Link>
+        <a className="btn" href={`/api/story/${storyId}/export`} download>Экспорт</a>
         <button type="button" className="btn" aria-expanded={!!form} onClick={() => setForm(form ? null : { title: '', place: '' })}>Новая сцена</button>
       </nav>
       {form && (
