@@ -48,7 +48,9 @@ test('запрет писать за игрока и правила стиля �
   for (const mode of ['character', 'world'] as const) {
     const text = systemPrompt({ ...DEFAULT_STYLE, mode }, names);
     assert.match(text, /Никогда не пиши действия, реплики и мысли персонажа игрока \(Лиза\)/);
-    assert.match(text, /Чего не делать/);
+    for (const rule of ['тире внутри описаний вместо запятой или точки', 'одна точная деталь вместо трёх красивых', '«расплавленный свинец»', 'Молчаливая проверка перед выдачей']) {
+      assert.ok(text.includes(rule), rule);
+    }
   }
 });
 

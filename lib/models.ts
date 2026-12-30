@@ -24,7 +24,14 @@ export class ModelError extends Error {
   }
 }
 
-type Usage = { tokensIn: number | null; tokensOut: number | null; cost: number | null };
+// Доллары за миллион токенов. По умолчанию цена Gemini Flash с 1 января 2027.
+const price = (name: string, fallback: number): number => {
+  const raw = process.env[name]?.trim();
+  const value = raw ? Number(raw) : fallback;
+  return Number.isFinite(value) && value >= 0 ? value : fallback;
+};
+
+type Usage = { model: string | null; tokensIn: number | null; tokensOut: number | null; cost: number | null };
 type Ask = { system: string; user: string; json?: boolean; maxTokens: number; signal: AbortSignal; onText: (delta: string) => void; usage: Usage };
 
 /** Читает SSE и отдаёт содержимое полей data. */
@@ -65,6 +72,7 @@ const byStatus = (status: number, body: string): ModelError => {
 };
 
 type GeminiChunk = {
+  modelVersion?: string;
   promptFeedback?: { blockReason?: string };
   candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[];
   usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
@@ -90,10 +98,13 @@ async function gemini(ask: Ask): Promise<void> {
   for await (const data of sse(response.body)) {
     const chunk = parse<GeminiChunk>(data);
     if (chunk.error) throw byStatus(chunk.error.code ?? 500, chunk.error.message ?? '');
+    // За псевдонимом latest стоит конкретная модель, в журнал пишем её.
+    ask.usage.model = chunk.modelVersion ?? ask.usage.model;
     const u = chunk.usageMetadata;
     if (u) {
       ask.usage.tokensIn = u.promptTokenCount ?? ask.usage.tokensIn;
       ask.usage.tokensOut = (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) || ask.usage.tokensOut;
+      ask.usage.cost = ((ask.usage.tokensIn ?? 0) * price('GEMINI_PRICE_IN', 1.5) + (ask.usage.tokensOut ?? 0) * price('GEMINI_PRICE_OUT', 7.5)) / 1e6;
     }
     const candidate = chunk.candidates?.[0];
     const stop = chunk.promptFeedback?.blockReason ?? candidate?.finishReason;
@@ -173,7 +184,7 @@ export type Call = {
 
 async function once(call: Call, provider: Provider): Promise<string> {
   const started = Date.now();
-  const usage: Usage = { tokensIn: null, tokensOut: null, cost: null };
+  const usage: Usage = { model: null, tokensIn: null, tokensOut: null, cost: null };
   let text = '';
   let failure: ModelError | null = null;
   try {
@@ -197,7 +208,7 @@ async function once(call: Call, provider: Provider): Promise<string> {
   try {
     await db()`
       insert into calls (story_id, kind, model, provider, tokens_in, tokens_out, cost_usd, ms, ok, error)
-      values (${call.storyId}, ${call.kind}, ${modelName(provider)}, ${provider}, ${usage.tokensIn}, ${usage.tokensOut},
+      values (${call.storyId}, ${call.kind}, ${usage.model ?? modelName(provider)}, ${provider}, ${usage.tokensIn}, ${usage.tokensOut},
         ${usage.cost}, ${Date.now() - started}, ${!failure}, ${failure ? `${failure.kind}: ${failure.message}` : null})`;
   } catch (error) {
     console.error('Не удалось записать вызов в calls', error);

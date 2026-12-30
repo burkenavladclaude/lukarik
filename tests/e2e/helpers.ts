@@ -1,14 +1,13 @@
 // Сквозные тесты идут против запущенного приложения, локальной базы и заглушки моделей.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { after } from 'node:test';
-import nextEnv from '@next/env';
 import postgres from 'postgres';
 
-nextEnv.loadEnvConfig(process.cwd(), true, { info() {}, error: console.error });
-export const BASE = process.env.TEST_BASE_URL || 'http://localhost:3100';
+// Окружение задаёт scripts/test-e2e.ts: отдельная база и заглушка вместо моделей.
+export const BASE = process.env.TEST_BASE_URL ?? '';
 const url = process.env.DATABASE_URL ?? '';
-if (!/@(127\.0\.0\.1|localhost)[:/]/.test(url) || !/127\.0\.0\.1|localhost/.test(process.env.GEMINI_BASE_URL ?? '')) {
-  throw new Error('Тесты работают только с локальной базой и заглушкой моделей');
+if (!/_test$/.test(url) || !/127\.0\.0\.1|localhost/.test(process.env.GEMINI_BASE_URL ?? '')) {
+  throw new Error('Запускайте через npm run test:e2e');
 }
 export const sql = postgres(url, { max: 2 });
 const tokens: string[] = [];

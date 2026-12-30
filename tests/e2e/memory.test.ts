@@ -38,7 +38,7 @@ test('без лимита резюме ждёт следующего дня, и�
   const s = await story(who);
   await fill((await lastScene(s.id)).id, 1, 11);
   const draft = (await s.reply()).end.post!.id;
-  await sql`update limits set summaries = 5 where user_token = ${who.token}`;
+  await sql`update limits set summaries = 20 where user_token = ${who.token}`;
   assert.equal((await s.save(draft, 'двенадцатый')).status, 200);
   await until(async () => (await sql`select 1 from calls where story_id = ${s.id} and kind = 'state'`)[0], 'обновление памяти');
   await new Promise((resolve) => setTimeout(resolve, 500));

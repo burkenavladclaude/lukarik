@@ -5,30 +5,30 @@ import { person, sql, story } from './helpers';
 const LIMIT = 'На сегодня лимит исчерпан, продолжим завтра';
 const used = async (token: string) => (await sql`select posts, turns from limits where user_token = ${token}`)[0];
 
-test('длинный пост весит два, 31-й короткий и 16-й длинный не проходят', async () => {
+test('дневной лимит ответов один для любой длины', async () => {
   const who = await person('Д');
   const s = await story(who, { length: 'long' });
   await s.reply();
-  assert.equal((await used(who.token))!.posts, 2);
-  await sql`update limits set posts = 29 where user_token = ${who.token}`;
-  const long = await s.reply();
-  assert.deepEqual([long.status, long.end.error], [429, LIMIT]);
-  await who.call('PUT', `/api/story/${s.id}/settings`, { length: 'medium' });
+  assert.equal((await used(who.token))!.posts, 1);
+  await sql`update limits set posts = 59 where user_token = ${who.token}`;
   assert.equal((await s.reply()).status, 200);
-  assert.equal((await s.reply()).status, 429);
-  assert.equal((await used(who.token))!.posts, 30);
+  const over = await s.reply();
+  assert.deepEqual([over.status, over.end.error], [429, LIMIT]);
+  assert.equal((await used(who.token))!.posts, 60);
   assert.equal((await s.view()).generating, false, 'после отказа сцена не заперта');
 });
 
-test('поворотов три на ролку, у другой ролки свой счёт', async () => {
+test('лимит поворотов общий на все ролки человека', async () => {
   const who = await person('Е');
   const [s, other] = [await story(who), await story(who)];
-  for (let i = 0; i < 3; i++) assert.equal((await s.turn()).status, 200);
-  const before = (await used(who.token))!.posts;
-  const fourth = await s.turn();
-  assert.deepEqual([fourth.status, fourth.end.error], [429, LIMIT]);
-  assert.equal((await used(who.token))!.posts, before, 'неудавшийся поворот не съедает пост');
+  assert.equal((await s.turn()).status, 200);
+  await sql`update limits set turns = 9 where user_token = ${who.token}`;
   assert.equal((await other.turn()).status, 200);
+  const before = (await used(who.token))!.posts;
+  const over = await s.turn();
+  assert.deepEqual([over.status, over.end.error], [429, LIMIT]);
+  assert.equal((await used(who.token))!.posts, before, 'неудавшийся поворот не съедает ответ');
+  assert.equal((await s.reply()).status, 200, 'обычные ответы ещё доступны');
 });
 
 // Каждый случай независим, поэтому идут одновременно.

@@ -8,7 +8,9 @@ import type { Style } from '@/lib/types';
 
 const LEVELS = [[0, '0'], [1, '1'], [2, '2'], [3, '3']] as const;
 
-export function SettingsForm({ storyId, initial, second }: { storyId: string; initial: Style; second: boolean }) {
+export function SettingsForm({ storyId, initial, second, dailyPosts }: {
+  storyId: string; initial: Style; second: boolean; dailyPosts: number;
+}) {
   const router = useRouter();
   const [style, setStyle] = useState(initial);
   const [stops, setStops] = useState(initial.stops.join('\n'));
@@ -47,7 +49,7 @@ export function SettingsForm({ storyId, initial, second }: { storyId: string; in
           <div className="field">
             <span>Длина поста, слов</span>
             <Segments label="Длина поста" value={style.length} onChange={set('length')} options={[['short', '80-140'], ['medium', '180-260'], ['long', '350-500']]} />
-            <p className="dim">В день хватает на 15 длинных ответов или 30 коротких и средних. «Переписать» тоже считается.</p>
+            <p className="dim">Ответов в день: {dailyPosts}. «Переписать» тоже считается.</p>
           </div>
           <div className="field">
             <span>Стиль</span>

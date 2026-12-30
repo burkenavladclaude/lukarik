@@ -2,54 +2,65 @@ import 'server-only';
 import { db } from './db';
 import { UserError } from './http';
 import { LIMIT_TEXT } from './models';
-import type { Length } from './types';
 
-const DAY_POSTS = 30;
-export const DAY_TURNS = 3;
-export const DAY_SUMMARIES = 5;
+const BUDGET_TEXT = 'Дневной бюджет закончился, скажи Владу';
 
-// 30 коротких или средних, 15 длинных. Длинный весит два, поэтому смешанный день считается честно.
-const weight = (length: Length): number => (length === 'long' ? 2 : 1);
+const setting = (name: string, fallback: number): number => {
+  const raw = process.env[name]?.trim();
+  const value = raw ? Number(raw) : fallback;
+  return Number.isFinite(value) && value >= 0 ? value : fallback;
+};
 
-const zone = () => process.env.LIMIT_TIMEZONE || 'Europe/Vilnius';
-const today = () => db()`(now() at time zone ${zone()})::date`;
-const exhausted = () => new UserError(429, LIMIT_TEXT);
+/** Читаются при каждом обращении: после правки .env достаточно перезапустить сервис. */
+export const limits = () => ({
+  posts: setting('DAILY_POST_LIMIT', 60),
+  turns: setting('DAILY_TURN_LIMIT', 10),
+  summaries: setting('DAILY_SUMMARY_LIMIT', 20),
+  budget: setting('MONTHLY_BUDGET_USD', 3),
+});
 
-/** Списывает ответ модели. Возвращает функцию, которая вернёт его при неудаче. */
-export async function takePost(token: string, length: Length): Promise<() => Promise<void>> {
-  const n = weight(length);
-  const [row] = await db()<{ day: string }[]>`
-    insert into limits as l (user_token, day, posts) values (${token}, ${today()}, ${n})
-    on conflict (user_token, day) do update set posts = l.posts + ${n} where l.posts + ${n} <= ${DAY_POSTS}
+export const zone = () => process.env.LIMIT_TIMEZONE || 'Europe/Vilnius';
+export const today = () => db()`(now() at time zone ${zone()})::date`;
+export const monthStart = () => db()`(date_trunc('month', now() at time zone ${zone()}) at time zone ${zone()})`;
+
+/** Потрачено с начала месяца всеми пользователями вместе. */
+export async function monthSpent(): Promise<number> {
+  const [row] = await db()<{ usd: number }[]>`
+    select coalesce(sum(cost_usd), 0)::float8 as usd from calls where created_at >= ${monthStart()}`;
+  return row?.usd ?? 0;
+}
+
+const overBudget = async () => (await monthSpent()) >= limits().budget;
+
+export async function checkBudget(): Promise<void> {
+  if (await overBudget()) throw new UserError(429, BUDGET_TEXT);
+}
+
+type Counter = 'posts' | 'turns' | 'summaries';
+
+/** Списывает единицу и возвращает функцию возврата, либо null, если лимит исчерпан. */
+async function take(token: string, counter: Counter): Promise<(() => Promise<void>) | null> {
+  const max = limits()[counter];
+  if (max < 1) return null;
+  const sql = db();
+  const column = sql(counter);
+  const [row] = await sql<{ day: string }[]>`
+    insert into limits as l (user_token, day, ${column}) values (${token}, ${today()}, 1)
+    on conflict (user_token, day) do update set ${column} = l.${column} + 1 where l.${column} < ${max}
     returning day::text`;
-  if (!row) throw exhausted();
+  if (!row) return null;
   return async () => {
-    await db()`update limits set posts = greatest(posts - ${n}, 0) where user_token = ${token} and day = ${row.day}`;
+    await sql`update limits set ${column} = greatest(${column} - 1, 0) where user_token = ${token} and day = ${row.day}`;
   };
 }
 
-/** Резюме делаются в фоне, поэтому исчерпанный лимит здесь не ошибка, а «в другой раз». */
-export async function takeSummary(token: string): Promise<boolean> {
-  const rows = await db()`
-    insert into limits as l (user_token, day, summaries) values (${token}, ${today()}, 1)
-    on conflict (user_token, day) do update set summaries = l.summaries + 1 where l.summaries < ${DAY_SUMMARIES}
-    returning 1`;
-  return rows.length > 0;
+export async function takeReply(token: string, counter: 'posts' | 'turns'): Promise<() => Promise<void>> {
+  const refund = await take(token, counter);
+  if (!refund) throw new UserError(429, LIMIT_TEXT);
+  return refund;
 }
 
-export async function takeTurn(token: string, storyId: string): Promise<() => Promise<void>> {
-  return db().begin(async (tx) => {
-    const [row] = await tx<{ day: string }[]>`
-      insert into story_limits as l (story_id, day, turns) values (${storyId}, ${today()}, 1)
-      on conflict (story_id, day) do update set turns = l.turns + 1 where l.turns < ${DAY_TURNS}
-      returning day::text`;
-    if (!row) throw exhausted();
-    await tx`
-      insert into limits as l (user_token, day, turns) values (${token}, ${row.day}, 1)
-      on conflict (user_token, day) do update set turns = l.turns + 1`;
-    return async () => {
-      await db()`update story_limits set turns = greatest(turns - 1, 0) where story_id = ${storyId} and day = ${row.day}`;
-      await db()`update limits set turns = greatest(turns - 1, 0) where user_token = ${token} and day = ${row.day}`;
-    };
-  });
+/** Резюме делаются в фоне, поэтому исчерпанный лимит или бюджет здесь не ошибка, а «в другой раз». */
+export async function takeSummary(token: string): Promise<boolean> {
+  return !(await overBudget()) && !!(await take(token, 'summaries'));
 }

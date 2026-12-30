@@ -13,7 +13,7 @@
     "start": "next start -p 3100 -H 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "test": "node --conditions=react-server --import tsx --test tests/unit/*.test.ts",
-    "test:e2e": "node --import tsx --test tests/e2e/*.test.ts",
+    "test:e2e": "tsx scripts/test-e2e.ts",
     "migrate": "tsx scripts/migrate.ts",
     "create-user": "tsx scripts/create-user.ts",
     "dev:db": "tsx scripts/dev-db.ts",

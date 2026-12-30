@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { User } from './auth';
 import { db } from './db';
 import { UserError } from './http';
-import { takePost, takeTurn } from './limits';
+import { checkBudget, takeReply } from './limits';
 import { callModel, ModelError } from './models';
 import { systemPrompt, userPrompt, type Context } from './prompt';
 import { currentScene, type CurrentScene } from './scenes';
@@ -79,8 +79,9 @@ export async function generateReply(user: User, story: Story, turn = false): Pro
     const [draft] = await sql<{ hint: string }[]>`select hint from posts where scene_id = ${scene.id} and status = 'draft'`;
     hint = draft?.hint ?? '';
     context = await loadContext(story, scene, hint);
-    refunds.push(await takePost(user.token, story.style.length));
-    if (turn) refunds.push(await takeTurn(user.token, story.id));
+    await checkBudget();
+    refunds.push(await takeReply(user.token, 'posts'));
+    if (turn) refunds.push(await takeReply(user.token, 'turns'));
   } catch (error) {
     await Promise.allSettled([...refunds.map((refund) => refund()), unlock()]);
     throw error;

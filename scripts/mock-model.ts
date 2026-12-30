@@ -58,7 +58,7 @@ createServer(async (req, res) => {
     const words = answer(seen).match(/\S+\s*/g) ?? [];
     const parts = words.map((text) => ({ candidates: [{ content: { parts: [{ text }] } }] }));
     if (story && mark(seen.user, 'обрыв')) return stream(res, [...parts.slice(0, 5), { candidates: [{ finishReason: 'SAFETY' }] }]);
-    return stream(res, [...parts, { candidates: [{ finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 120, thoughtsTokenCount: 30 } }]);
+    return stream(res, [...parts, { candidates: [{ finishReason: 'STOP' }], modelVersion: 'mock-flash-1', usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 120, thoughtsTokenCount: 30 } }]);
   }
 
   if (req.url === '/openrouter/chat/completions') {
